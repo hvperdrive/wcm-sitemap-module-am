@@ -28,6 +28,28 @@ const DEFAULT_FREQ = "daily";
 const SITEMAP_CACHE_KEY = "sitemapKey";
 const VALID_EXPIRE_TIME = 3 * 24 * 60 * 60; // 3 days
 
+// note: the URL segments of the websites. They must match the routes of the apps in stad-van-morgen_app_nodejs:
+// AM: AmRoutes in libs/global/src/lib/interfaces/routes.enum.ts, DGV: apps/de-grote-verbinding/src/app/routing/routes.ts.
+// A route renamed there has to be renamed here too, and the app and this module are deployed together.
+// The DGV-only pages (generateMainPagesInfoDGV, the about and jobs sections) list their routes inline.
+const ROUTES = {
+	participate: "doe-mee",
+	participateUpcoming: "doe-mee/komende",
+	participatePast: "doe-mee/afgelopen",
+	projects: "projecten",
+	map: "op-kaart",
+	about: "over-ons",
+	futureVision: "toekomstvisies",
+	present: "archeologie-monumenten",
+	archeology: "archeologie",
+	beleidsplan: "beleidsplannen",
+	campagne: "campagnes",
+	locatie: "locaties",
+	publicatie: "publicaties",
+	restauratieproject: "restauratieprojecten",
+	stadsbouwmeester: "stadsbouwmeester"
+};
+
 const getSitemapCacheKey = (context) => {
 	return `${SITEMAP_CACHE_KEY}-${context}`;
 };
@@ -56,7 +78,6 @@ const getContentByCT = (cts) => {
 };
 
 const getContentByCTForWebsite = (cts, context) => {
-
 	return ContentModel.find(Object.assign(
 		{},
 		defaultContentQuery,
@@ -138,12 +159,12 @@ const generateMainPagesInfo = (context) => {
 
 	promises.push(
 		...getContentBySlugAndMapIt("home", [""], context),
-		...getContentBySlugAndMapIt("participation-overview", ["doe-mee", "doe-mee/komende", "doe-mee/afgelopen", "doe-mee/media"], context)
+		...getContentBySlugAndMapIt("participation-overview", [ROUTES.participate, ROUTES.participateUpcoming, ROUTES.participatePast], context)
 	);
 
 	map.push(
-		...generateMultilingualCustomContent("projecten", new Date().toISOString(), DEFAULT_FREQ, context),
-		...generateMultilingualCustomContent("op-kaart", new Date().toISOString(), DEFAULT_FREQ, context)
+		...generateMultilingualCustomContent(ROUTES.projects, new Date().toISOString(), DEFAULT_FREQ, context),
+		...generateMultilingualCustomContent(ROUTES.map, new Date().toISOString(), DEFAULT_FREQ, context)
 	);
 
 	return Q.allSettled(promises).then((result) => R.compose(
@@ -158,8 +179,9 @@ const generateMainPagesInfoAM = (context) => {
 	const promises = [];
 
 	promises.push(
-		...getContentBySlugAndMapIt("visions-overview", ["toekomstvisies"], context),
-		...getContentBySlugAndMapIt("contact", ["over-ons"], context)
+		...getContentBySlugAndMapIt("visions-overview", [ROUTES.futureVision], context),
+		...getContentBySlugAndMapIt("contact", [ROUTES.about], context),
+		...getContentBySlugAndMapIt("archeologie-monumenten", [ROUTES.present], context)
 	);
 
 	return Q.allSettled(promises).then((result) => R.compose(
@@ -219,36 +241,33 @@ const getSubContentAndMapIt = (items, project, prefix, suffix, context) => {
 
 const generateVisionPages = (variables, context) => getContentAndMapIt(
 	[variables.topvisions, variables.visions],
-	"visies",
-	["over", "tijdlijn", "doe-mee", "media"],
+	ROUTES.futureVision,
+	["tijdlijn", "doe-mee", "media", "visie"],
 	context
 );
 
 const generateProjectPages = (variables, context) => getContentByCTForWebsite([variables.projects], context)
-	.then((content) => {
-		const promises = content.map((project) => {
-			const uuids = (R.path(["fields", "participation"])(project));
-
-			return getSubContentAndMapIt(uuids, project, "projecten", "doe-mee", context);
-		});
-
-		const projectRoutes = R.flatten(content.map(project => generateMultilingualContent(project, "projecten", ["over", "tijdlijn", "doe-mee", "media"], context)));
-
-		return Q.all(promises.concat(projectRoutes));
-	}).then(result => R.flatten(result));
+	.then((content) => generateGenericRoutesPagesFromContent(content, context, ROUTES.projects, ROUTES.participate, ["over", "tijdlijn", "doe-mee","media"]))
 
 const generateRingparkenPages = (variables, context) => getContentByCT([variables.ringparken])
-	.then((content) => {
-		const promises = content.map((ringpark) => {
-			const uuids = (R.path(["fields", "participation"])(ringpark));
+	.then((content) => generateGenericRoutesPagesFromContent(content, context, ROUTES.projects, ROUTES.participate, ["over", "tijdlijn", "doe-mee","media"]))
 
-			return getSubContentAndMapIt(uuids, ringpark, "projecten", "doe-mee", context);
-		});
+const generateProjectPagesAM = (variables, context) => getContentByCTForWebsite([variables.projects], context)
+	.then((content) => generateGenericRoutesPagesFromContent(content, context, ROUTES.projects, ROUTES.participate, ["over", "tijdlijn", "doe-mee","media", "project"]));
 
-		const ringparkRoutes = R.flatten(content.map(ringpark => generateMultilingualContent(ringpark, "projecten", ["over", "tijdlijn", "doe-mee", "media"], context)));
+const generateDetailPagesAM = (contentType, context, prefix, multilingualContentSuffix) => getContentByCT(contentType)
+	.then((content) => generateGenericRoutesPagesFromContent(content, context, prefix, '', multilingualContentSuffix));
 
-		return Q.all(promises.concat(ringparkRoutes));
-	}).then(result => R.flatten(result));
+const generateGenericRoutesPagesFromContent = (content, context, prefix, subContentSuffix, multilingualContentSuffix) => {
+	const promises = content.map((contentItem) => {
+		const uuids = (R.path(["fields", "participation"])(contentItem));
+
+		return getSubContentAndMapIt(uuids, contentItem, prefix, subContentSuffix, context);
+	});
+
+	const routes = R.flatten(content.map(contentItem => generateMultilingualContent(contentItem, prefix, multilingualContentSuffix, context)));
+	return Q.all(promises.concat(routes)).then(result => R.flatten(result));
+}
 
 const generateAboutSectionsDGV = (context) => {
 	const promises = availableLanguages.map(lang => {
@@ -311,7 +330,7 @@ const generateJobsSections = (context) => {
 
 const generateAboutSections = (variables, context) => getContentAndMapIt(
 	[variables.about],
-	"over-ons",
+	ROUTES.about,
 	null,
 	context
 );
@@ -357,11 +376,19 @@ const generateDGVContent = (variables, context) => {
 };
 
 const generateAMContent = (variables, context) => {
+	const defaultAMSuffix = ["over", "tijdlijn", "doe-mee","media", 'activiteiten']
 	return [
 		generateRootPagesInfo(context),
 		generateMainPagesInfo(context),
 		generateMainPagesInfoAM(context),
-		generateProjectPages(variables, context),
+		generateProjectPagesAM(variables, context),
+		generateDetailPagesAM([variables.archeologie], context, ROUTES.archeology, [...defaultAMSuffix, 'archeologie']),
+		generateDetailPagesAM([variables.beleidsplan], context, ROUTES.beleidsplan, [...defaultAMSuffix, 'beleidsplan']),
+		generateDetailPagesAM([variables.campagne], context, ROUTES.campagne, [...defaultAMSuffix, 'campagne']),
+		generateDetailPagesAM([variables.locatie], context, ROUTES.locatie, [...defaultAMSuffix, 'locatie','publicaties']),
+		generateDetailPagesAM([variables.publicaties], context, ROUTES.publicatie, ['']),
+		generateDetailPagesAM([variables.restauratieproject], context, ROUTES.restauratieproject, [...defaultAMSuffix, 'restauratieproject']),
+		generateDetailPagesAM([variables.stadsbouwmeester], context, ROUTES.stadsbouwmeester, [...defaultAMSuffix, 'stadsbouwmeester','publicaties', 'wedstrijden']),
 		generateVisionPages(variables, context),
 		generateAboutSections(variables, context)
 	];

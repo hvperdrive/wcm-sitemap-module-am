@@ -19,6 +19,10 @@ This module automatically generates a sitemap (using cron).
 
 [GET] `/sitemap` - Get generated sitemap
 
+## Routes
+
+The URL segments in `ROUTES` (`app/helpers/sitemapGenerator.js`) must match the routes of the websites in `stad-van-morgen_app_nodejs` (`AmRoutes` for Antwerpen Morgen, the app routing for De Grote Verbinding). When a route is renamed there, rename it here and deploy the app and this module together.
+
 ## Module development
 
 Please read the following on how to work with WCM modules before changing anything to this repo.
